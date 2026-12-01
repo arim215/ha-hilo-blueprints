@@ -17,7 +17,7 @@ blueprint:
           domain: sensor
 
     challenge_thermostats:
-      name: Thermostats à gérer (au moins 1 requis)
+      name: Thermostats à gérer (periode coonfiguré dans l'integration hilo)
       selector:
         entity:
           domain: climate
