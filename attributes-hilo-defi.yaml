@@ -100,7 +100,7 @@ blueprint:
     # Options
     do_pre_cold:
       name: Activer Pré-refroidissement
-      description: Active la phase pre_cold (environ 1h avant l'appréciation)
+      description: Active la phase pre_cold
       default: false
       selector:
         boolean: {}
