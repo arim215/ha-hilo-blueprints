@@ -1,7 +1,7 @@
 # v2.0.1
 
 blueprint:
-  source_url: https://github.com/arim215/ha-hilo-blueprints/blob/main/attributes-hilo-defi.yaml
+  #source_url: https://github.com/arim215/ha-hilo-blueprints/blob/main/attributes-hilo-defi.yaml
   name: Défis Hilo – Automatisation simplifiée (Ari Version)
   description: >
     Gestion des défis Hilo avec filtrage AM/PM, pré-refroidissement optionnel
