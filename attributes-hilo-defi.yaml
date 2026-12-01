@@ -1,6 +1,7 @@
 # v2.0.1
 
 blueprint:
+  source_url: https://github.com/arim215/ha-hilo-blueprints/blob/main/attributes-hilo-defi.yaml
   name: Défis Hilo – Automatisation simplifiée (Ari Version)
   description: >
     Gestion des défis Hilo avec filtrage AM/PM, pré-refroidissement optionnel
@@ -17,7 +18,7 @@ blueprint:
           domain: sensor
 
     challenge_thermostats:
-      name: Thermostats à gérer (periode coonfiguré dans l'integration hilo)
+      name: Thermostats à gérer
       selector:
         entity:
           domain: climate
@@ -99,7 +100,7 @@ blueprint:
     # Options
     do_pre_cold:
       name: Activer Pré-refroidissement
-      description: Active la phase pre_cold (environ 1h avant l'appréciation)
+      description: Active la phase pre_cold (période configurée dans l'intégration Hilo)
       default: false
       selector:
         boolean: {}
