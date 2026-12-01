@@ -1,4 +1,4 @@
-# v2.0.1
+# v2.0.2
 
 blueprint:
   name: Défis Hilo – Automatisation simplifiée (Ari Version)
@@ -205,6 +205,13 @@ variables:
     {{ (challenge_am_flag and hilo_period | trim == 'am')
        or (challenge_pm_flag and hilo_period | trim == 'pm') }}
 
+  # Restauration : AM/PM basé sur l'heure (next_events peut déjà pointer vers
+  # le prochain événement pendant recovery). Évite qu'une automatisation AM seule
+  # restaure à la fin d'un défi PM, et inversement.
+  restore_window_ok: >
+    {{ (challenge_am_flag and now().hour < 12)
+       or (challenge_pm_flag and now().hour >= 12) }}
+
 actions:
   - choose:
 
@@ -349,13 +356,14 @@ actions:
                   entity_id: !input automations_interrupts
 
       # ---------- Récupération / fin de défi ----------
-      # Non filtré par window_ok : on restaure toujours si un défi était actif.
+      # Filtré par restore_window_ok (heure AM/PM) et non par window_ok (next_events).
       # Idempotent : recovery puis completed rejouent la même restauration sans effet néfaste.
       - conditions:
           - condition: template
             value_template: >
               {{ challenge_state in ['recovery', 'completed', 'off']
-                 and was_active }}
+                 and was_active
+                 and restore_window_ok }}
         sequence:
           - action: climate.set_hvac_mode
             continue_on_error: true
