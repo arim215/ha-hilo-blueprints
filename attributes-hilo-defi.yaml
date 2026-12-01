@@ -1,4 +1,4 @@
-# 2.0.0
+# v2.0.1
 
 blueprint:
   name: Défis Hilo – Automatisation simplifiée (Ari Version)
@@ -6,7 +6,6 @@ blueprint:
     Gestion des défis Hilo avec filtrage AM/PM, pré-refroidissement optionnel
     (thermostats éteints avant l'appréciation) et remise à la normale en fin de défi.
   domain: automation
-  author: arim215
   homeassistant:
     min_version: 2024.10.0
 
@@ -100,7 +99,7 @@ blueprint:
     # Options
     do_pre_cold:
       name: Activer Pré-refroidissement
-      description: Active la phase pre_cold
+      description: Active la phase pre_cold (environ 1h avant l'appréciation)
       default: false
       selector:
         boolean: {}
@@ -151,6 +150,15 @@ triggers:
       - recovery
       - completed
       - "off"
+
+# Ignore la reconnexion du capteur (unavailable/unknown -> off/completed).
+# unavailable/unknown -> phase active (pre_cold ... reduction/on, recovery) reste permis.
+conditions:
+  - condition: template
+    value_template: >
+      {{ not (trigger.from_state is not none
+              and trigger.from_state.state in ['unavailable', 'unknown']
+              and trigger.to_state.state in ['off', 'completed']) }}
 
 variables:
   challenge_entity: !input default_challenge_entity
