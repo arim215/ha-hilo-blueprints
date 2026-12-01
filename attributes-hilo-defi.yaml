@@ -1,9 +1,12 @@
-# v0.2
+# v0.3
 
 blueprint:
   name: Défis Hilo – Automatisation simplifiée (Ari Version)
-  description: Gestion des défis Hilo avec filtrage AM/PM et remise à la normale en fin de défi
+  description: >
+    Gestion des défis Hilo avec filtrage AM/PM, pré-refroidissement optionnel
+    (thermostats éteints avant l'appréciation) et remise à la normale en fin de défi.
   domain: automation
+  min_version: 2024.10.0
 
   input:
     default_challenge_entity:
@@ -18,12 +21,10 @@ blueprint:
         entity:
           domain: climate
           multiple: true
-    #-  required: true
-    # Rend la sélection obligatoire (supprime les listes vides)
-    
+
     switch_devices:
-      name: Interrupteur (optionnel)
-      description: Permet de à désactiver les équipements types SWITCH durant les défis et les phases d'appréciation de référence (Chauffe-Eau ou autres)
+      name: Interrupteurs (optionnel)
+      description: Désactive les équipements de type SWITCH durant la réduction (chauffe-eau ou autres)
       default: []
       selector:
         entity:
@@ -31,8 +32,8 @@ blueprint:
           multiple: true
 
     automations_interrupts:
-      name: Automates (optionnel)
-      description: Permet de à désactiver des automates durant les défis
+      name: Automatisations (optionnel)
+      description: Désactive ces automatisations durant la réduction
       default: []
       selector:
         entity:
@@ -73,6 +74,17 @@ blueprint:
           max: 30
           unit_of_measurement: °C
 
+    pre_cold_temp:
+      name: Température pré-refroidissement
+      description: Utilisée à l'état pre_cold si "Fermer thermostats" est désactivé
+      default: 17
+      selector:
+        number:
+          step: 0.5
+          min: 5
+          max: 30
+          unit_of_measurement: °C
+
     challenge_temp:
       name: Température pendant Réduction/Défi
       default: 17
@@ -83,9 +95,16 @@ blueprint:
           max: 30
           unit_of_measurement: °C
 
-    # Flags
+    # Options
+    do_pre_cold:
+      name: Activer Pré-refroidissement
+      description: Active la phase pre_cold (environ 1h avant l'appréciation)
+      default: false
+      selector:
+        boolean: {}
+
     do_appreciation:
-      name: Activer Appreciation
+      name: Activer Appréciation
       default: true
       selector:
         boolean: {}
@@ -98,8 +117,8 @@ blueprint:
         boolean: {}
 
     bool_shut_thermostat:
-      name: Fermer thermostats pendant réduction
-      description: Éteint les thermostats au lieu de régler une température (selectionner seulement si le thermostat supporte hvac_mode:off)
+      name: Fermer thermostats (pré-refroidissement et réduction)
+      description: Éteint les thermostats au lieu de régler une température, en pré-refroidissement et en réduction (seulement si le thermostat supporte hvac_mode:off)
       default: false
       selector:
         boolean: {}
@@ -118,23 +137,39 @@ blueprint:
       selector:
         boolean: {}
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input default_challenge_entity
     to:
+      - pre_cold
+      - appreciation
       - pre_heat
       - reduction
-      - appreciation
+      - "on"
       - recovery
+      - completed
+      - "off"
 
 variables:
-  # Entité et état
   challenge_entity: !input default_challenge_entity
-  challenge_state: "{{ states(challenge_entity) | lower }}"
+
+  # État qui a déclenché l'exécution (pas une relecture)
+  # Le capteur peut utiliser "on" pour la réduction : traité comme "reduction"
+  challenge_state: >
+    {% set s = trigger.to_state.state | lower %}
+    {{ 'reduction' if s == 'on' else s }}
+  previous_state: "{{ (trigger.from_state.state | lower) if trigger.from_state is not none else '' }}"
+
+  # Un défi était en cours (avant la récupération) juste avant ce changement.
+  # "recovery" est exclu : la restauration a déjà eu lieu en entrant dans
+  # recovery, donc recovery -> completed / off ne la rejoue pas.
+  was_active: >
+    {{ previous_state in ['pre_cold', 'appreciation', 'pre_heat', 'reduction', 'on'] }}
 
   # Flags
   challenge_am_flag: !input challenge_am
   challenge_pm_flag: !input challenge_pm
+  do_pre_cold_flag: !input do_pre_cold
   do_appreciation_flag: !input do_appreciation
   do_pre_heat_flag: !input do_pre_heat
   shut_thermostat_flag: !input bool_shut_thermostat
@@ -142,23 +177,86 @@ variables:
   # Cibles
   switch_devices_var: !input switch_devices
   automations_interrupts_var: !input automations_interrupts
-
-  # Comptages sécurisés
   switch_devices_count: "{{ (switch_devices_var | default([], true)) | count }}"
   automations_interrupts_count: "{{ (automations_interrupts_var | default([], true)) | count }}"
 
-  hilo_next_period: "{{ state_attr(challenge_entity, 'next_events')[0].period }}"
+  # Période AM/PM (avec repli sur l'heure si next_events est vide ou absent)
+  hilo_period: >
+    {% set ev = state_attr(challenge_entity, 'next_events') or [] %}
+    {% if ev | count > 0 and ev[0].period is defined %}
+      {{ ev[0].period | lower }}
+    {% else %}
+      {{ 'am' if now().hour < 12 else 'pm' }}
+    {% endif %}
 
-  is_am_window: "{{ hilo_next_period == 'am' }}"
-  is_pm_window: "{{ hilo_next_period == 'pm' }}"
-
-  # Autorisation AM / PM
   window_ok: >
-    {{ (challenge_am_flag and is_am_window)
-       or (challenge_pm_flag and is_pm_window) }}
+    {{ (challenge_am_flag and hilo_period | trim == 'am')
+       or (challenge_pm_flag and hilo_period | trim == 'pm') }}
 
-action:
+actions:
   - choose:
+
+      # ---------- Pré-refroidissement : thermostats éteints ou température dédiée ----------
+      - conditions:
+          - condition: template
+            value_template: >
+              {{ challenge_state == 'pre_cold'
+                 and do_pre_cold_flag
+                 and window_ok }}
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ shut_thermostat_flag }}"
+            then:
+              - action: climate.set_hvac_mode
+                continue_on_error: true
+                target:
+                  entity_id: !input challenge_thermostats
+                data:
+                  hvac_mode: "off"
+            else:
+              - action: climate.set_hvac_mode
+                continue_on_error: true
+                target:
+                  entity_id: !input challenge_thermostats
+                data:
+                  hvac_mode: heat
+              - action: climate.set_temperature
+                continue_on_error: true
+                target:
+                  entity_id: !input challenge_thermostats
+                data:
+                  temperature: !input pre_cold_temp
+
+      # ---------- Appréciation ----------
+      - conditions:
+          - condition: template
+            value_template: >
+              {{ challenge_state == 'appreciation'
+                 and window_ok }}
+        sequence:
+          # Rallumer si le pré-refroidissement les a éteints
+          - if:
+              - condition: template
+                value_template: "{{ do_pre_cold_flag or do_appreciation_flag }}"
+            then:
+              - action: climate.set_hvac_mode
+                continue_on_error: true
+                target:
+                  entity_id: !input challenge_thermostats
+                data:
+                  hvac_mode: heat
+          - if:
+              - condition: template
+                value_template: "{{ do_appreciation_flag }}"
+            then:
+              - action: climate.set_temperature
+                continue_on_error: true
+                target:
+                  entity_id: !input challenge_thermostats
+                data:
+                  temperature: !input appreciation_temp
+
 
       # ---------- Pré-chauffage ----------
       - conditions:
@@ -167,22 +265,27 @@ action:
               {{ challenge_state == 'pre_heat'
                  and window_ok }}
         sequence:
+          # Rallumer si le pré-refroidissement les a éteints (même sans appréciation)
+          - if:
+              - condition: template
+                value_template: "{{ do_pre_cold_flag or do_pre_heat_flag }}"
+            then:
+              - action: climate.set_hvac_mode
+                continue_on_error: true
+                target:
+                  entity_id: !input challenge_thermostats
+                data:
+                  hvac_mode: heat
           - if:
               - condition: template
                 value_template: "{{ do_pre_heat_flag }}"
             then:
-              - service: climate.set_temperature
+              - action: climate.set_temperature
+                continue_on_error: true
                 target:
                   entity_id: !input challenge_thermostats
                 data:
                   temperature: !input pre_heat_temp
-            else:
-              - service: climate.set_temperature
-                target:
-                  entity_id: !input challenge_thermostats
-                data:
-                  temperature: !input normal_temp
-
 
       # ---------- Réduction ----------
       - conditions:
@@ -195,13 +298,21 @@ action:
               - condition: template
                 value_template: "{{ shut_thermostat_flag }}"
             then:
-              - service: climate.set_hvac_mode
+              - action: climate.set_hvac_mode
+                continue_on_error: true
                 target:
                   entity_id: !input challenge_thermostats
                 data:
                   hvac_mode: "off"
             else:
-              - service: climate.set_temperature
+              - action: climate.set_hvac_mode
+                continue_on_error: true
+                target:
+                  entity_id: !input challenge_thermostats
+                data:
+                  hvac_mode: heat
+              - action: climate.set_temperature
+                continue_on_error: true
                 target:
                   entity_id: !input challenge_thermostats
                 data:
@@ -211,7 +322,8 @@ action:
               - condition: template
                 value_template: "{{ switch_devices_count > 0 }}"
             then:
-              - service: switch.turn_off
+              - action: switch.turn_off
+                continue_on_error: true
                 target:
                   entity_id: !input switch_devices
 
@@ -219,37 +331,29 @@ action:
               - condition: template
                 value_template: "{{ automations_interrupts_count > 0 }}"
             then:
-              - service: automation.turn_off
+              - action: automation.turn_off
+                continue_on_error: true
                 target:
                   entity_id: !input automations_interrupts
 
-
-      # ---------- Appréciation ----------
+      # ---------- Récupération / fin de défi ----------
+      # Non filtré par window_ok : on restaure toujours si un défi était actif.
+      # Idempotent : recovery puis completed rejouent la même restauration sans effet néfaste.
       - conditions:
           - condition: template
             value_template: >
-              {{ challenge_state == 'appreciation'
-                 and do_appreciation_flag
-                 and window_ok }}
+              {{ challenge_state in ['recovery', 'completed', 'off']
+                 and was_active }}
         sequence:
-          - service: climate.set_temperature
-            target:
-              entity_id: !input challenge_thermostats
-            data:
-              temperature: !input appreciation_temp
-
-      # ---------- Récupération  ----------
-      - conditions:
-          - condition: template
-            value_template: "{{ challenge_state == 'recovery' and window_ok }}"
-        sequence:
-          - service: climate.set_hvac_mode
+          - action: climate.set_hvac_mode
+            continue_on_error: true
             target:
               entity_id: !input challenge_thermostats
             data:
               hvac_mode: heat
 
-          - service: climate.set_temperature
+          - action: climate.set_temperature
+            continue_on_error: true
             target:
               entity_id: !input challenge_thermostats
             data:
@@ -259,7 +363,8 @@ action:
               - condition: template
                 value_template: "{{ switch_devices_count > 0 }}"
             then:
-              - service: switch.turn_on
+              - action: switch.turn_on
+                continue_on_error: true
                 target:
                   entity_id: !input switch_devices
 
@@ -267,12 +372,15 @@ action:
               - condition: template
                 value_template: "{{ automations_interrupts_count > 0 }}"
             then:
-              - service: automation.turn_on
+              - action: automation.turn_on
+                continue_on_error: true
                 target:
                   entity_id: !input automations_interrupts
-
-              - service: automation.trigger
+              - action: automation.trigger
+                continue_on_error: true
                 target:
                   entity_id: !input automations_interrupts
+                data:
+                  skip_condition: false
 
 mode: restart
