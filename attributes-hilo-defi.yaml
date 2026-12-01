@@ -6,8 +6,8 @@ blueprint:
     Gestion des défis Hilo avec filtrage AM/PM, pré-refroidissement optionnel
     (thermostats éteints avant l'appréciation) et remise à la normale en fin de défi.
   domain: automation
-  homeassistant:
-    min_version: 2024.10.0
+  #homeassistant:
+  #  min_version: 2024.10.0
 
   input:
     default_challenge_entity:
