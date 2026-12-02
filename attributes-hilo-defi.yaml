@@ -1,4 +1,4 @@
-# 2.1.0
+# v2.1.0
 
 blueprint:
   name: Défis Hilo – Automatisation simplifiée (Ari Version)
@@ -12,111 +12,55 @@ blueprint:
     min_version: 2024.10.0
 
   input:
-    default_challenge_entity:
-      name: Entité du défi Hilo (capteur d'état)
-      selector:
-        entity:
-          domain: sensor
+    section_general:
+      name: Général
+      icon: mdi:cog
+      description: Capteur Hilo, thermostats et périodes de participation.
+      collapsed: false
+      input:
+        default_challenge_entity:
+          name: Entité du défi Hilo (capteur d'état)
+          selector:
+            entity:
+              domain: sensor
+        challenge_thermostats:
+          name: Thermostats à gérer
+          selector:
+            entity:
+              domain: climate
+              multiple: true
+        normal_temp:
+          name: Température normale
+          description: Température pour les moments sans défis (ni référence, ni appréciation)
+          default: 19
+          selector:
+            number:
+              step: 0.5
+              min: 5
+              max: 30
+              unit_of_measurement: °C
+        challenge_am:
+          name: Défis AM
+          description: Va participer aux défis AM (incluant la référence)
+          default: true
+          selector:
+            boolean: {}
+        challenge_pm:
+          name: Défis PM
+          description: Va participer aux défis PM (incluant la référence)
+          default: true
+          selector:
+            boolean: {}
 
-    challenge_thermostats:
-      name: Thermostats à gérer
-      selector:
-        entity:
-          domain: climate
-          multiple: true
-
-    switch_devices:
-      name: Interrupteurs (optionnel)
-      description: Désactive les équipements de type SWITCH durant la réduction (chauffe-eau ou autres)
-      default: []
-      selector:
-        entity:
-          domain: switch
-          multiple: true
-
-    automations_interrupts:
-      name: Automatisations (optionnel)
-      description: Désactive ces automatisations durant la réduction
-      default: []
-      selector:
-        entity:
-          domain: automation
-          multiple: true
-
-    # Températures générales
-    normal_temp:
-      name: Température normale
-      description: Température pour les moments sans défis (ni référence, ni appréciation)
-      default: 19
-      selector:
-        number:
-          step: 0.5
-          min: 5
-          max: 30
-          unit_of_measurement: °C
-
-    challenge_temp:
-      name: Température pendant Réduction/Défi
-      default: 17
-      selector:
-        number:
-          step: 0.5
-          min: 5
-          max: 30
-          unit_of_measurement: °C
-
-    # Options
-    do_pre_cold:
-      name: Activer Pré-refroidissement
-      description: Active la phase pre_cold
-      default: false
-      selector:
-        boolean: {}
-
-    do_appreciation:
-      name: Activer Appréciation
-      default: true
-      selector:
-        boolean: {}
-
-    do_pre_heat:
-      name: Activer Pré-chauffage
-      description: Pré-chauffer avant la réduction (équivalent au pré-chauffage de l'appli Hilo)
-      default: true
-      selector:
-        boolean: {}
-
-    bool_shut_thermostat:
-      name: Fermer thermostats (pré-refroidissement et réduction)
-      description: Éteint les thermostats au lieu de régler une température, en pré-refroidissement et en réduction (seulement si le thermostat supporte hvac_mode:off)
-      default: false
-      selector:
-        boolean: {}
-
-    challenge_am:
-      name: Défis AM
-      description: Va participer aux défis AM (incluant la référence)
-      default: true
-      selector:
-        boolean: {}
-
-    challenge_pm:
-      name: Défis PM
-      description: Va participer aux défis PM (incluant la référence)
-      default: true
-      selector:
-        boolean: {}
-
-    # ---------- Sections repliables : bascule + température ----------
-    pre_cold_section:
+    section_pre_cold:
       name: Pré-refroidissement
       icon: mdi:snowflake
-      description: La température n'est utilisée que si "Fermer thermostats" est désactivé.
+      description: Phase pre_cold (avant l'appréciation). Si désactivé, rien ne se passe à cet état.
       collapsed: true
       input:
         do_pre_cold:
           name: Activer Pré-refroidissement
-          description: Active la phase pre_cold
+          description: Active la phase pre_cold (période configurée dans l'intégration Hilo)
           default: false
           selector:
             boolean: {}
@@ -131,10 +75,10 @@ blueprint:
               max: 30
               unit_of_measurement: °C
 
-    appreciation_section:
+    section_appreciation:
       name: Appréciation
-      icon: mdi:thermometer-chevron-up
-      description: Ignorée si l'appréciation n'est pas configurée dans Hilo.
+      icon: mdi:thermometer-plus
+      description: Phase appréciation (optionnelle dans Hilo).
       collapsed: true
       input:
         do_appreciation:
@@ -153,10 +97,10 @@ blueprint:
               max: 30
               unit_of_measurement: °C
 
-    pre_heat_section:
+    section_pre_heat:
       name: Pré-chauffage
       icon: mdi:fire
-      description: Équivalent au pré-chauffage de l'appli Hilo.
+      description: Pré-chauffage avant la réduction.
       collapsed: true
       input:
         do_pre_heat:
@@ -175,6 +119,44 @@ blueprint:
               min: 5
               max: 30
               unit_of_measurement: °C
+
+    section_reduction:
+      name: Réduction / Défi
+      icon: mdi:arrow-down-bold
+      description: Réglages pendant la réduction. Les interrupteurs et automatisations ne sont coupés que pendant la réduction.
+      collapsed: false
+      input:
+        challenge_temp:
+          name: Température pendant Réduction/Défi
+          default: 17
+          selector:
+            number:
+              step: 0.5
+              min: 5
+              max: 30
+              unit_of_measurement: °C
+        bool_shut_thermostat:
+          name: Fermer thermostats (pré-refroidissement et réduction)
+          description: Éteint les thermostats au lieu de régler une température, en pré-refroidissement et en réduction (seulement si le thermostat supporte hvac_mode:off)
+          default: false
+          selector:
+            boolean: {}
+        switch_devices:
+          name: Interrupteurs (optionnel)
+          description: Désactive les équipements de type SWITCH durant la réduction (chauffe-eau ou autres)
+          default: []
+          selector:
+            entity:
+              domain: switch
+              multiple: true
+        automations_interrupts:
+          name: Automatisations (optionnel)
+          description: Désactive ces automatisations durant la réduction
+          default: []
+          selector:
+            entity:
+              domain: automation
+              multiple: true
 
 triggers:
   - trigger: state
