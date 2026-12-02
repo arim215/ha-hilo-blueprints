@@ -1,4 +1,4 @@
-# 2.0.0
+# 2.1.0
 
 blueprint:
   name: Défis Hilo – Automatisation simplifiée (Ari Version)
@@ -42,44 +42,11 @@ blueprint:
           domain: automation
           multiple: true
 
-    # Températures
+    # Températures générales
     normal_temp:
       name: Température normale
       description: Température pour les moments sans défis (ni référence, ni appréciation)
       default: 19
-      selector:
-        number:
-          step: 0.5
-          min: 5
-          max: 30
-          unit_of_measurement: °C
-
-    appreciation_temp:
-      name: Température pendant appréciation
-      description: Si appréciation est configurée dans Hilo
-      default: 21
-      selector:
-        number:
-          step: 0.5
-          min: 5
-          max: 30
-          unit_of_measurement: °C
-
-    pre_heat_temp:
-      name: Température pré-chauffage
-      description: Pré-chauffer avant la réduction (équivalent au pré-chauffage de l'appli Hilo)
-      default: 21
-      selector:
-        number:
-          step: 0.5
-          min: 5
-          max: 30
-          unit_of_measurement: °C
-
-    pre_cold_temp:
-      name: Température pré-refroidissement
-      description: Utilisée à l'état pre_cold si "Fermer thermostats" est désactivé
-      default: 17
       selector:
         number:
           step: 0.5
@@ -97,27 +64,7 @@ blueprint:
           max: 30
           unit_of_measurement: °C
 
-    # Options
-    do_pre_cold:
-      name: Activer Pré-refroidissement
-      description: Active la phase pre_cold
-      default: false
-      selector:
-        boolean: {}
-
-    do_appreciation:
-      name: Activer Appréciation
-      default: true
-      selector:
-        boolean: {}
-
-    do_pre_heat:
-      name: Activer Pré-chauffage
-      description: Pré-chauffer avant la réduction (équivalent au pré-chauffage de l'appli Hilo)
-      default: true
-      selector:
-        boolean: {}
-
+    # Options générales
     bool_shut_thermostat:
       name: Fermer thermostats (pré-refroidissement et réduction)
       description: Éteint les thermostats au lieu de régler une température, en pré-refroidissement et en réduction (seulement si le thermostat supporte hvac_mode:off)
@@ -138,6 +85,75 @@ blueprint:
       default: true
       selector:
         boolean: {}
+
+    # ---------- Sections repliables : bascule + température ----------
+    pre_cold_section:
+      name: Pré-refroidissement
+      icon: mdi:snowflake
+      description: La température n'est utilisée que si "Fermer thermostats" est désactivé.
+      collapsed: true
+      input:
+        do_pre_cold:
+          name: Activer Pré-refroidissement
+          description: Active la phase pre_cold
+          default: false
+          selector:
+            boolean: {}
+        pre_cold_temp:
+          name: Température pré-refroidissement
+          description: Utilisée à l'état pre_cold si "Fermer thermostats" est désactivé
+          default: 17
+          selector:
+            number:
+              step: 0.5
+              min: 5
+              max: 30
+              unit_of_measurement: °C
+
+    appreciation_section:
+      name: Appréciation
+      icon: mdi:thermometer-chevron-up
+      description: Ignorée si l'appréciation n'est pas configurée dans Hilo.
+      collapsed: true
+      input:
+        do_appreciation:
+          name: Activer Appréciation
+          default: true
+          selector:
+            boolean: {}
+        appreciation_temp:
+          name: Température pendant appréciation
+          description: Si appréciation est configurée dans Hilo
+          default: 21
+          selector:
+            number:
+              step: 0.5
+              min: 5
+              max: 30
+              unit_of_measurement: °C
+
+    pre_heat_section:
+      name: Pré-chauffage
+      icon: mdi:fire
+      description: Équivalent au pré-chauffage de l'appli Hilo.
+      collapsed: true
+      input:
+        do_pre_heat:
+          name: Activer Pré-chauffage
+          description: Pré-chauffer avant la réduction (équivalent au pré-chauffage de l'appli Hilo)
+          default: true
+          selector:
+            boolean: {}
+        pre_heat_temp:
+          name: Température pré-chauffage
+          description: Pré-chauffer avant la réduction (équivalent au pré-chauffage de l'appli Hilo)
+          default: 21
+          selector:
+            number:
+              step: 0.5
+              min: 5
+              max: 30
+              unit_of_measurement: °C
 
 triggers:
   - trigger: state
