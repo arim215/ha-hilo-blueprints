@@ -7,6 +7,7 @@ blueprint:
     (thermostats éteints avant l'appréciation) et remise à la normale en fin de défi.
   domain: automation
   author: arim215
+  source_url: https://github.com/arim215/ha-hilo-blueprints/blob/main/attributes-hilo-defi.yaml
   homeassistant:
     min_version: 2024.10.0
 
@@ -18,7 +19,7 @@ blueprint:
           domain: sensor
 
     challenge_thermostats:
-      name: Thermostats à gérer (au moins 1 requis)
+      name: Thermostats à gérer
       selector:
         entity:
           domain: climate
@@ -64,7 +65,27 @@ blueprint:
           max: 30
           unit_of_measurement: °C
 
-    # Options générales
+    # Options
+    do_pre_cold:
+      name: Activer Pré-refroidissement
+      description: Active la phase pre_cold
+      default: false
+      selector:
+        boolean: {}
+
+    do_appreciation:
+      name: Activer Appréciation
+      default: true
+      selector:
+        boolean: {}
+
+    do_pre_heat:
+      name: Activer Pré-chauffage
+      description: Pré-chauffer avant la réduction (équivalent au pré-chauffage de l'appli Hilo)
+      default: true
+      selector:
+        boolean: {}
+
     bool_shut_thermostat:
       name: Fermer thermostats (pré-refroidissement et réduction)
       description: Éteint les thermostats au lieu de régler une température, en pré-refroidissement et en réduction (seulement si le thermostat supporte hvac_mode:off)
@@ -168,6 +189,15 @@ triggers:
       - completed
       - "off"
 
+# Ignore la reconnexion du capteur (unavailable/unknown -> off/completed).
+# unavailable/unknown -> phase active (pre_cold ... reduction/on, recovery) reste permis.
+conditions:
+  - condition: template
+    value_template: >
+      {{ not (trigger.from_state is not none
+              and trigger.from_state.state in ['unavailable', 'unknown']
+              and trigger.to_state.state in ['off', 'completed']) }}
+
 variables:
   challenge_entity: !input default_challenge_entity
 
@@ -210,6 +240,13 @@ variables:
   window_ok: >
     {{ (challenge_am_flag and hilo_period | trim == 'am')
        or (challenge_pm_flag and hilo_period | trim == 'pm') }}
+
+  # Restauration : AM/PM basé sur l'heure (next_events peut déjà pointer vers
+  # le prochain événement pendant recovery). Évite qu'une automatisation AM seule
+  # restaure à la fin d'un défi PM, et inversement.
+  restore_window_ok: >
+    {{ (challenge_am_flag and now().hour < 12)
+       or (challenge_pm_flag and now().hour >= 12) }}
 
 actions:
   - choose:
@@ -355,13 +392,14 @@ actions:
                   entity_id: !input automations_interrupts
 
       # ---------- Récupération / fin de défi ----------
-      # Non filtré par window_ok : on restaure toujours si un défi était actif.
+      # Filtré par restore_window_ok (heure AM/PM) et non par window_ok (next_events).
       # Idempotent : recovery puis completed rejouent la même restauration sans effet néfaste.
       - conditions:
           - condition: template
             value_template: >
               {{ challenge_state in ['recovery', 'completed', 'off']
-                 and was_active }}
+                 and was_active
+                 and restore_window_ok }}
         sequence:
           - action: climate.set_hvac_mode
             continue_on_error: true
